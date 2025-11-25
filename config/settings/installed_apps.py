@@ -7,8 +7,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     # Custom apps
-    'account.apps.AccountConfig',
-    'catalog.apps.CatalogConfig',
+    'apps.account.apps.AccountConfig',
     
     # Dependency
     'rest_framework',

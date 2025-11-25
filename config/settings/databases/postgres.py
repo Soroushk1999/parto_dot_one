@@ -23,9 +23,9 @@ load_dotenv(BASE_DIR / ".env")
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'rah_nama',
+        'NAME': 'dot_one',
         'USER': 'postgres',
-        'PASSWORD': '44139890',
+        'PASSWORD': '123',
         'HOST': 'db',
         'PORT': 5432,
     }

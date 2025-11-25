@@ -1,12 +1,10 @@
-version: '3.8'
-
 services:
   web:
-    build: 
+    build:
       context: .
       dockerfile: Dockerfile
     volumes:
-      - .:/app:cached  # Use cached for better performance on macOS
+      - .:/app:cached # Use cached for better performance on macOS
       - media_volume:/app/media
       - static_volume:/app/static
     ports:
@@ -16,28 +14,30 @@ services:
       - DEBUG=${DEBUG:-1}
       - SECRET_KEY=${SECRET_KEY:-your-super-secret-key-here}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
-      
+
       # Database Configuration
-      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:44139890@db:5432/rah_nama}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:123@db:5432/dot_one}
       - DB_HOST=${DB_HOST:-db}
       - DB_PORT=${DB_PORT:-5432}
-      - POSTGRES_DB=${POSTGRES_DB:-rah_nama}
+      - POSTGRES_DB=${POSTGRES_DB:-dot_one}
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-44139890}
-      
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-123}
+
       # Redis Configuration
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/0}
+
       # Email Configuration
       - EMAIL_BACKEND=${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
-      
+
       # Setup Options
       - DJANGO_COLLECT_STATIC=${DJANGO_COLLECT_STATIC:-false}
       - CREATE_SUPERUSER=${CREATE_SUPERUSER:-false}
       - DJANGO_SUPERUSER_USERNAME=${DJANGO_SUPERUSER_USERNAME:-}
       - DJANGO_SUPERUSER_EMAIL=${DJANGO_SUPERUSER_EMAIL:-}
       - DJANGO_SUPERUSER_PASSWORD=${DJANGO_SUPERUSER_PASSWORD:-}
-      
+
     depends_on:
       db:
         condition: service_healthy
@@ -45,25 +45,96 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/', timeout=10)"]
+      test: [ "CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/', timeout=10)" ]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
+
+  # Celery Worker
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A config worker --loglevel=info --concurrency=4
+    volumes:
+      - .:/app:cached
+      - media_volume:/app/media
+      - static_volume:/app/static
+    environment:
+      # Django Settings
+      - DEBUG=${DEBUG:-1}
+      - SECRET_KEY=${SECRET_KEY:-your-super-secret-key-here}
+
+      # Database Configuration
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:123@db:5432/dot_one}
+      - DB_HOST=${DB_HOST:-db}
+      - DB_PORT=${DB_PORT:-5432}
+      - POSTGRES_DB=${POSTGRES_DB:-dot_one}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-123}
+
+      # Redis/Celery Configuration
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/0}
+
+      # Email Configuration
+      - EMAIL_BACKEND=${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
+      
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Celery Beat (Scheduler)
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: celery -A config beat --loglevel=info
+    volumes:
+      - .:/app:cached
+    environment:
+      # Django Settings
+      - DEBUG=${DEBUG:-1}
+      - SECRET_KEY=${SECRET_KEY:-your-super-secret-key-here}
+
+      # Database Configuration
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:123@db:5432/dot_one}
+      - DB_HOST=${DB_HOST:-db}
+      - DB_PORT=${DB_PORT:-5432}
+      - POSTGRES_DB=${POSTGRES_DB:-dot_one}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-123}
+
+      # Redis/Celery Configuration
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/0}
+      
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
   db:
     image: postgres:15-alpine
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
-      - POSTGRES_DB=${POSTGRES_DB:-rah_nama}
+      - POSTGRES_DB=${POSTGRES_DB:-dot_one}
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-44139890}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-123}
     ports:
       - "5433:5432"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rah_nama}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-dot_one}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -74,7 +145,7 @@ services:
       - "6379:6379"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 3s
       retries: 3
